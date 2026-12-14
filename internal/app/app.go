@@ -25,7 +25,7 @@ import (
 	"tunnelctl/internal/versioninfo"
 )
 
-const Version = "0.5.0"
+const Version = "0.6.0"
 
 func Run(args []string) error {
 	versioninfo.Set(Version)
@@ -77,6 +77,10 @@ func printHelp() {
 Команды:
   tunnelctl                          показать меню выбора
   tunnelctl bootstrap                мастер настройки
+  tunnelctl reverse start <имя>      поддерживать обратные SSH-туннели
+  tunnelctl reverse status <имя>     проверить пути обратной задачи
+  tunnelctl reverse stop <имя>       остановить только обратную задачу
+  tunnelctl reverse restart <имя>    переподключить пути этой задачи
   tunnelctl reverse publish <имя>    опубликовать группу для ssh_relay
   tunnelctl reverse clear            предложить очистку резервов
   tunnelctl connect <имя>            подключиться к профилю или группе

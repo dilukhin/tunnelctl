@@ -319,3 +319,7 @@ GOOS=android GOARCH=arm64 go build ./cmd/tunnelctl
 Команды `tunnelctl reverse publish alpha` и `tunnelctl reverse clear` управляют
 списком резервных путей для ssh_relay в домашнем каталоге текущего пользователя.
 [Схема конфигурации, права и порядок проверки](docs/REVERSE.md).
+
+Для постоянного соединения запустите `tunnelctl reverse start alpha`.
+Команды `tunnelctl reverse status alpha`, `tunnelctl reverse restart alpha`
+и `tunnelctl reverse stop alpha` относятся только к этой задаче.

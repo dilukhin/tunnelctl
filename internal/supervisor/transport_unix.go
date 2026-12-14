@@ -26,7 +26,10 @@ type unixServer struct {
 }
 
 func platformListen() (controlServer, error) {
-	path := paths.ControlPath()
+	return listenAt(paths.ControlPath())
+}
+
+func listenAt(path string) (controlServer, error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -57,7 +60,7 @@ func platformListen() (controlServer, error) {
 
 	if _, err := os.Stat(path); err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_, requestErr := platformRequest(ctx, Request{Version: protocolVersion, Action: "status"})
+		_, requestErr := requestAt(ctx, path, Request{Version: protocolVersion, Action: "status"})
 		cancel()
 		if requestErr == nil {
 			releaseLock()
@@ -105,7 +108,7 @@ func (s *unixServer) Close() error {
 		close(s.done)
 	}
 	err := s.listener.Close()
-	_ = os.Remove(paths.ControlPath())
+	_ = os.Remove(s.listener.Addr().String())
 	if s.lockFile != nil {
 		_ = syscall.Flock(int(s.lockFile.Fd()), syscall.LOCK_UN)
 		_ = s.lockFile.Close()
@@ -171,8 +174,12 @@ func (s *unixServer) handle(conn *net.UnixConn) {
 }
 
 func platformRequest(ctx context.Context, req Request) (Response, error) {
+	return requestAt(ctx, paths.ControlPath(), req)
+}
+
+func requestAt(ctx context.Context, path string, req Request) (Response, error) {
 	d := net.Dialer{}
-	conn, err := d.DialContext(ctx, "unix", paths.ControlPath())
+	conn, err := d.DialContext(ctx, "unix", path)
 	if err != nil {
 		return Response{}, fmt.Errorf("не удалось подключиться к управляющему каналу tunnelctl: %w", err)
 	}
@@ -190,3 +197,5 @@ func platformRequest(ctx context.Context, req Request) (Response, error) {
 	}
 	return resp, nil
 }
+
+func reverseAddress(id string) string { return filepath.Join(paths.RuntimeDir(), "r-"+id+".sock") }

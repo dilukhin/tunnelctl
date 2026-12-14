@@ -42,7 +42,9 @@ type windowsServer struct {
 	done     chan struct{}
 }
 
-func platformListen() (controlServer, error) {
+func platformListen() (controlServer, error) { return listenAt(pipeName) }
+
+func listenAt(pipeName string) (controlServer, error) {
 	name, err := syscall.UTF16PtrFromString(pipeName)
 	if err != nil {
 		return nil, err
@@ -132,6 +134,10 @@ func (s *windowsServer) handleConnection() {
 }
 
 func platformRequest(ctx context.Context, req Request) (Response, error) {
+	return requestAt(ctx, pipeName, req)
+}
+
+func requestAt(ctx context.Context, pipeName string, req Request) (Response, error) {
 	name, err := syscall.UTF16PtrFromString(pipeName)
 	if err != nil {
 		return Response{}, err
@@ -167,3 +173,5 @@ func platformRequest(ctx context.Context, req Request) (Response, error) {
 	}
 	return resp, nil
 }
+
+func reverseAddress(id string) string { return pipeName + "-reverse-" + id }
