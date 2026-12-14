@@ -28,7 +28,7 @@ func TestLegacyConfigLoadsAndSavesWithSchemaVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"version": 1`) {
+	if !strings.Contains(string(data), `"version": 2`) {
 		t.Fatalf("версия схемы не записана: %s", data)
 	}
 }
@@ -39,7 +39,7 @@ func TestFutureConfigVersionIsRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	future := strings.Replace(string(data), `"version":1`, `"version":2`, 1)
+	future := strings.Replace(string(data), `"version":2`, `"version":3`, 1)
 	var loaded Config
 	if err := json.Unmarshal([]byte(future), &loaded); err == nil {
 		t.Fatal("более новая схема должна быть отклонена")

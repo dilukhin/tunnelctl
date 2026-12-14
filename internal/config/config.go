@@ -13,9 +13,10 @@ import (
 
 // Config — основной файл настройки tunnelctl.
 type Config struct {
-	Defaults Defaults  `json:"defaults"`
-	Profiles []Profile `json:"profiles"`
-	Groups   []Group   `json:"groups"`
+	Reverse  []ReverseTask `json:"reverse,omitempty"`
+	Defaults Defaults      `json:"defaults"`
+	Profiles []Profile     `json:"profiles"`
+	Groups   []Group       `json:"groups"`
 }
 
 type Defaults struct {
@@ -36,15 +37,16 @@ type Reconnect struct {
 }
 
 type Profile struct {
-	Name   string `json:"name"`
-	Alias  string `json:"alias,omitempty"`
-	User   string `json:"user"`
-	Host   string `json:"host"`
-	Port   int    `json:"port"`
-	Key    string `json:"key,omitempty"`
-	Listen string `json:"listen,omitempty"`
-	Health string `json:"health_url,omitempty"`
-	Source string `json:"imported_from,omitempty"`
+	HostKey string `json:"host_key,omitempty"`
+	Name    string `json:"name"`
+	Alias   string `json:"alias,omitempty"`
+	User    string `json:"user"`
+	Host    string `json:"host"`
+	Port    int    `json:"port"`
+	Key     string `json:"key,omitempty"`
+	Listen  string `json:"listen,omitempty"`
+	Health  string `json:"health_url,omitempty"`
+	Source  string `json:"imported_from,omitempty"`
 }
 
 type Group struct {
@@ -238,7 +240,7 @@ func (c Config) Validate() error {
 			}
 		}
 	}
-	return nil
+	return c.validateReverse()
 }
 
 func (p Profile) EffectiveListen(cfg Config) string {

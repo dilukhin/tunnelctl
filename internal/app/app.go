@@ -25,7 +25,7 @@ import (
 	"tunnelctl/internal/versioninfo"
 )
 
-const Version = "0.4.1"
+const Version = "0.5.0"
 
 func Run(args []string) error {
 	versioninfo.Set(Version)
@@ -47,6 +47,8 @@ func Run(args []string) error {
 		return interactive("")
 	}
 	switch args[0] {
+	case "reverse":
+		return cmdReverse(args[1:])
 	case "bootstrap":
 		return cmdBootstrap(args[1:])
 	case "connect":
@@ -75,6 +77,8 @@ func printHelp() {
 Команды:
   tunnelctl                          показать меню выбора
   tunnelctl bootstrap                мастер настройки
+  tunnelctl reverse publish <имя>    опубликовать группу для ssh_relay
+  tunnelctl reverse clear            предложить очистку резервов
   tunnelctl connect <имя>            подключиться к профилю или группе
   tunnelctl connect <имя> --watch    держать соединение и переподключаться
   tunnelctl connect <имя> --no-watch один запуск без автоматического повтора

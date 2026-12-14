@@ -313,3 +313,9 @@ GOOS=linux GOARCH=amd64 go build ./cmd/tunnelctl
 GOOS=windows GOARCH=amd64 go build ./cmd/tunnelctl
 GOOS=android GOARCH=arm64 go build ./cmd/tunnelctl
 ```
+
+## Обратный SSH
+
+Команды `tunnelctl reverse publish alpha` и `tunnelctl reverse clear` управляют
+списком резервных путей для ssh_relay в домашнем каталоге текущего пользователя.
+[Схема конфигурации, права и порядок проверки](docs/REVERSE.md).
