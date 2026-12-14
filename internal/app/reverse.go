@@ -1,9 +1,14 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
+	"tunnelctl/internal/supervisor"
 
 	"tunnelctl/internal/config"
 	"tunnelctl/internal/reverse"
@@ -13,8 +18,24 @@ func cmdReverse(args []string) error {
 	if len(args) == 1 && args[0] == "clear" {
 		return publishRoutes(nil)
 	}
-	if len(args) < 2 || args[0] != "publish" || !config.ValidReverseID(args[1]) {
-		return errors.New("использование: tunnelctl reverse publish ИМЯ [--config ПУТЬ] или reverse clear")
+	if len(args) < 2 || !config.ValidReverseID(args[1]) {
+		return errors.New("использование: tunnelctl reverse start|publish|status|stop|restart ИМЯ [--config ПУТЬ] или reverse clear")
+	}
+	switch args[0] {
+	case "status", "stop", "restart":
+		if len(args) != 2 {
+			return errors.New("укажите только имя задачи")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		msg, err := supervisor.ReverseRequest(ctx, args[1], args[0])
+		if err == nil {
+			fmt.Println(msg)
+		}
+		return err
+	case "start", "publish":
+	default:
+		return errors.New("неизвестное действие обратной задачи")
 	}
 	path, err := parseOnlyConfig("reverse", args[2:])
 	if err != nil {
@@ -35,7 +56,14 @@ func cmdReverse(args []string) error {
 	if err != nil {
 		return err
 	}
-	return publishRoutes(routes)
+	if args[0] == "publish" {
+		return publishRoutes(routes)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return supervisor.ServeReverse(ctx, task.Name, func(ctx context.Context, report func(string)) error {
+		return reverse.Watch(ctx, cfg, task, func(status string) { fmt.Println(status); report(status) })
+	})
 }
 
 func publishRoutes(routes []config.PeerRoute) error {

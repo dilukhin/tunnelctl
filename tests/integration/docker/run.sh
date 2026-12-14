@@ -15,6 +15,7 @@ BIN="$TEST_TMP/tunnelctl"
 CONFIG="$TEST_TMP/tunnelctl.json"
 TUNNEL_LOG="$TEST_TMP/tunnelctl.stdout.log"
 TUNNEL_PID=""
+REVERSE_PID=""
 SSH_HOME="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6 || true)"
 SSH_HOME="${SSH_HOME:-$HOME}"
 SSH_DIR="$SSH_HOME/.ssh"
@@ -34,6 +35,10 @@ cleanup() {
     local status=$?
     set +e
 
+    if [[ -n "$REVERSE_PID" ]] && kill -0 "$REVERSE_PID" 2>/dev/null; then
+        "$BIN" reverse stop alpha >/dev/null 2>&1 || true
+        wait "$REVERSE_PID" || true
+    fi
     if [[ -n "$TUNNEL_PID" ]] && kill -0 "$TUNNEL_PID" 2>/dev/null; then
         "$BIN" stop >/dev/null 2>&1 || true
         sleep 1
@@ -143,8 +148,13 @@ wait_for_target
 cat "$TEST_TMP/known_hosts.one" "$TEST_TMP/known_hosts.two" >> "$KNOWN_HOSTS"
 chmod 0600 "$KNOWN_HOSTS"
 
+key_one="$(awk '$2=="ssh-ed25519" { print $2, $3; exit }' "$TEST_TMP/known_hosts.one")"
+key_two="$(awk '$2=="ssh-ed25519" { print $2, $3; exit }' "$TEST_TMP/known_hosts.two")"
 cat > "$CONFIG" <<EOF_CONFIG
 {
+  "version": 2,
+  "reverse": [{"name":"alpha","group":"auto","local_port":22222,"service_key":"$key_two",
+               "ports":{"ssh-one":22022,"ssh-two":23022}}],
   "defaults": {
     "listen": "127.0.0.1:1080",
     "health_url": "http://target:8080/health",
@@ -162,6 +172,7 @@ cat > "$CONFIG" <<EOF_CONFIG
   "profiles": [
     {
       "name": "ssh-one",
+      "host_key": "$key_one",
       "user": "tunnel",
       "host": "127.0.0.1",
       "port": 22221,
@@ -169,6 +180,7 @@ cat > "$CONFIG" <<EOF_CONFIG
     },
     {
       "name": "ssh-two",
+      "host_key": "$key_two",
       "user": "tunnel",
       "host": "127.0.0.1",
       "port": 22222,
@@ -192,6 +204,50 @@ TUNNEL_PID=$!
 wait_for_profile ssh-one
 assert_socks
 
+wait_reverse() {
+    local output
+    for _ in {1..70}; do
+        output="$("$BIN" reverse status alpha 2>/dev/null || true)"
+        if [[ "$output" == *"ssh-one — ключ службы проверен"* && "$output" == *"ssh-two — ключ службы проверен"* ]]; then
+            return
+        fi
+        sleep 0.5
+    done
+    cat "$TEST_TMP/reverse.log" >&2
+    fail "не подтверждены оба обратных пути"
+}
+
+echo "Проверяются два обратных пути и независимое управление SOCKS"
+"$BIN" reverse start alpha --config "$CONFIG" >"$TEST_TMP/reverse.log" 2>&1 &
+REVERSE_PID=$!
+wait_reverse
+if timeout 4 "$BIN" reverse start alpha --config "$CONFIG"; then
+    fail "запущена вторая копия задачи"
+fi
+cat > "$TEST_TMP/operator" <<EOF_OPERATOR
+Host *
+    User tunnel
+    BatchMode yes
+    StrictHostKeyChecking yes
+    IdentitiesOnly yes
+    IdentityFile $TEST_TMP/id_ed25519
+    UserKnownHostsFile $TEST_TMP/peers
+    ConnectTimeout 5
+Host gateway
+    HostName 127.0.0.1
+    Port 22221
+Host alpha
+    HostName 127.0.0.1
+    HostKeyAlias alpha
+    Port 22022
+    ProxyJump gateway
+EOF_OPERATOR
+printf '[127.0.0.1]:22221 %s\nalpha %s\n' "$key_one" "$key_two" > "$TEST_TMP/peers"
+[[ "$(ssh -F "$TEST_TMP/operator" alpha id -un)" == tunnel ]] || fail "не подтверждён вход через обратный порт"
+printf '[127.0.0.1]:22221 %s\nalpha %s\n' "$key_one" "$key_one" > "$TEST_TMP/peers"
+if ssh -F "$TEST_TMP/operator" alpha true; then fail "принят чужой ключ конечного узла"; fi
+assert_socks
+
 echo "Проверяется автоматический failover ssh-one -> ssh-two"
 compose stop -t 0 ssh-one
 wait_for_profile ssh-two
@@ -202,6 +258,14 @@ compose start ssh-one
 wait_for_ssh 22221 "$TEST_TMP/known_hosts.restarted"
 "$BIN" switch next
 wait_for_profile ssh-one
+assert_socks
+
+wait_reverse
+"$BIN" reverse restart alpha
+wait_reverse
+"$BIN" reverse stop alpha
+wait "$REVERSE_PID"
+REVERSE_PID=""
 assert_socks
 
 echo "Проверяется явный switch ssh-two"
