@@ -6,7 +6,7 @@ import (
 )
 
 // CurrentSchemaVersion — версия формата tunnelctl.json.
-const CurrentSchemaVersion = 1
+const CurrentSchemaVersion = 2
 
 type configAlias Config
 
@@ -42,6 +42,13 @@ func (c *Config) UnmarshalJSON(data []byte) error {
 func migrate(cfg *Config, from int) error {
 	for version := from; version < CurrentSchemaVersion; version++ {
 		switch version {
+		case 1:
+			// Схема 2 добавляет только явные обратные задачи и открытые ключи.
+			// Не включаем доступ из неизвестных полей конфигурации старой версии.
+			cfg.Reverse = nil
+			for i := range cfg.Profiles {
+				cfg.Profiles[i].HostKey = ""
+			}
 		case 0:
 			// Схема 0 — legacy-файл без поля version. Структура совместима со схемой 1.
 		default:
